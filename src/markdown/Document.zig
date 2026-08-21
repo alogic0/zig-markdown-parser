@@ -20,6 +20,14 @@ pub const Node = struct {
     tag: Tag,
     data: Data,
 
+    /// A borrowed, read-only view of one document node.
+    pub const View = struct {
+        index: Index,
+        tag: Tag,
+        data: Data,
+        span: Source.Span,
+    };
+
     pub const Index = enum(u32) {
         root = 0,
         _,
@@ -186,6 +194,53 @@ pub fn deinit(doc: *Document, allocator: Allocator) void {
     doc.* = undefined;
 }
 
+/// Returns the number of nodes, including the root at ordinal zero.
+pub fn nodeCount(doc: Document) usize {
+    return doc.nodes.len;
+}
+
+/// Returns a read-only node view by its stable document ordinal.
+pub fn nodeAt(doc: Document, ordinal: usize) ?Node.View {
+    if (ordinal >= doc.nodes.len) return null;
+    const index: Node.Index = @fromBackingInt(@intCast(ordinal));
+    return .{
+        .index = index,
+        .tag = doc.nodes.items(.tag)[ordinal],
+        .data = doc.nodes.items(.data)[ordinal],
+        .span = doc.spans[ordinal],
+    };
+}
+
+/// Returns the ordered children of a node, or an empty slice for a leaf.
+/// The returned slice borrows from the document and remains valid until
+/// `deinit`.
+pub fn children(doc: Document, index: Node.Index) []const Node.Index {
+    const ordinal = @backingInt(index);
+    if (ordinal >= doc.nodes.len) return &.{};
+
+    const tag = doc.nodes.items(.tag)[ordinal];
+    const data = doc.nodes.items(.data)[ordinal];
+    const extra = switch (tag) {
+        .root,
+        .table,
+        .table_row,
+        .blockquote,
+        .paragraph,
+        .strong,
+        .emphasis,
+        .strikethrough,
+        => data.container.children,
+        .list => data.list.children,
+        .list_item => data.list_item.children,
+        .table_cell => data.table_cell.children,
+        .heading => data.heading.children,
+        .link, .image => data.link.children,
+        .footnote_definition => data.footnote_definition.children,
+        else => return &.{},
+    };
+    return doc.extraChildren(extra);
+}
+
 pub fn span(doc: Document, index: Node.Index) Source.Span {
     return doc.spans[@backingInt(index)];
 }
@@ -222,8 +277,8 @@ pub fn extraData(doc: Document, comptime T: type, index: ExtraIndex) ExtraData(T
 }
 
 pub fn extraChildren(doc: Document, index: ExtraIndex) []const Node.Index {
-    const children = doc.extraData(Node.Children, index);
-    return @ptrCast(doc.extra[children.end..][0..children.data.len]);
+    const child_data = doc.extraData(Node.Children, index);
+    return @ptrCast(doc.extra[child_data.end..][0..child_data.data.len]);
 }
 
 pub fn string(doc: Document, index: StringIndex) [:0]const u8 {

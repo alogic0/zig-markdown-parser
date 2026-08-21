@@ -1,6 +1,6 @@
 .{
     .name = .zig_markdown_parser,
-    .version = "0.1.0",
+    .version = "0.1.1",
     .fingerprint = 0x23fa22aef8fb391e,
     .minimum_zig_version = "0.17.0-dev.1756+613c03321",
     .dependencies = .{},

@@ -1207,6 +1207,35 @@ test "Unicode handling" {
     try testRender("\xE2\x82", "<p>\u{FFFD}</p>\n");
 }
 
+test "read-only node traversal" {
+    var parser = try Parser.init(testing.allocator);
+    defer parser.deinit();
+    try parser.feed("# Hello *world*\n");
+
+    var doc = try parser.endInput();
+    defer doc.deinit(testing.allocator);
+
+    try testing.expect(doc.nodeCount() > 1);
+    try testing.expect(doc.nodeAt(doc.nodeCount()) == null);
+
+    const root = doc.nodeAt(0).?;
+    try testing.expectEqual(Document.Node.Index.root, root.index);
+    try testing.expectEqual(Document.Node.Tag.root, root.tag);
+
+    const root_children = doc.children(root.index);
+    try testing.expectEqual(@as(usize, 1), root_children.len);
+    const heading = doc.nodeAt(@backingInt(root_children[0])).?;
+    try testing.expectEqual(Document.Node.Tag.heading, heading.tag);
+    try testing.expectEqualDeep(doc.span(heading.index), heading.span);
+    try testing.expect(doc.children(heading.index).len > 0);
+
+    const first_inline = doc.children(heading.index)[0];
+    try testing.expectEqual(Document.Node.Tag.text, doc.nodeAt(@backingInt(first_inline)).?.tag);
+    try testing.expectEqual(@as(usize, 0), doc.children(first_inline).len);
+    const invalid: Document.Node.Index = @fromBackingInt(@intCast(doc.nodeCount()));
+    try testing.expectEqual(@as(usize, 0), doc.children(invalid).len);
+}
+
 fn testRender(input: []const u8, expected: []const u8) !void {
     var parser = try Parser.init(testing.allocator);
     defer parser.deinit();

@@ -21,9 +21,11 @@ try document.render(writer);
 ```
 
 The syntax layer supports source-preserving byte spans through
-`Document.span`. It owns no application semantics: SuperMD directives, page
-metadata, layouts, assets, and syntax-highlighting classifications belong to
-consumers.
+`Document.span`. Consumers can inspect the immutable tree through
+`Document.nodeCount`, `Document.nodeAt`, and `Document.children`; returned
+views and child slices borrow from the document. It owns no application
+semantics: SuperMD directives, page metadata, layouts, assets, and
+syntax-highlighting classifications belong to consumers.
 
 Use the pinned compiler and run the local gates with:
 
