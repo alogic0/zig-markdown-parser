@@ -27,6 +27,12 @@ views and child slices borrow from the document. It owns no application
 semantics: SuperMD directives, page metadata, layouts, assets, and
 syntax-highlighting classifications belong to consumers.
 
+Inline single-dollar expressions are exposed as source-preserving
+`math_inline` leaves. Fences tagged `math`, `tex`, or `latex` are exposed as
+`math_block` leaves. The default renderer preserves safe escaped source;
+consumers may provide their own math typesetter without adding one to this
+syntax package. Double-dollar runs remain literal text.
+
 Use the pinned compiler and run the local gates with:
 
 ```sh
