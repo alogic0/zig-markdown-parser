@@ -53,6 +53,8 @@ pub const Node = struct {
         heading,
         /// Data is `code_block`.
         code_block,
+        /// Data is `text`.
+        math_block,
         /// Data is `container`.
         blockquote,
         /// Data is `container`.
@@ -77,6 +79,8 @@ pub const Node = struct {
         strikethrough,
         /// Data is `text`.
         code_span,
+        /// Data is `text`.
+        math_inline,
         /// Data is `text`.
         text,
         /// Data is `none`.

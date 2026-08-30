@@ -15,6 +15,7 @@ CommonMark or GFM conformance.
 | Lists | Unordered `-`, `*`, and `+` markers; ordered `.` and `)` markers; nesting; tight/loose rendering; arbitrary ordered-list start values. |
 | Task lists | `[ ]`, `[x]`, and `[X]` at the beginning of list items. |
 | Fenced code | Backtick and tilde fences, info strings, indentation removal, and closing fences at least as long as the opener. |
+| Math blocks | Fences tagged `math`, `tex`, or `latex` produce source-preserving `math_block` leaves for custom renderers; default output is escaped code fallback. |
 | Thematic breaks | Matching `-`, `_`, or `*` markers with optional spaces. |
 | Tables | A delimiter row is required; outer pipes are optional; escaped pipes, pipes in code spans, header rows, uneven rows, and left/center/right alignment are supported. |
 | Footnotes | Labeled references and definitions, indented continuation blocks, repeated-reference numbering, IDs, and backlinks. |
@@ -28,6 +29,7 @@ CommonMark or GFM conformance.
 | Emphasis | `*`/`_` emphasis and `**`/`__` strong emphasis, including nesting. |
 | Strikethrough | Paired `~~` delimiters with nested inline content. |
 | Code spans | Matching backtick runs; Markdown is not interpreted inside. |
+| Inline math | Nonempty, single-line `$...$` expressions produce source-preserving `math_inline` leaves; escaped dollars do not close them and `$$` runs remain text. |
 | Links and images | Inline destinations, balanced/escaped parentheses, optional titles, and image alt text. |
 | Reference links | Full, collapsed, shortcut, image, and forward references. |
 | Autolinks | Angle-bracket URI autolinks and plain `http://`/`https://` links with trailing-punctuation handling. |

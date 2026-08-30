@@ -133,6 +133,10 @@ pub fn Renderer(comptime Context: type) type {
                     const content = doc.string(data.code_block.content);
                     try writer.print("<pre><code>{f}</code></pre>\n", .{fmtHtml(content)});
                 },
+                .math_block => {
+                    const content = doc.string(data.text.content);
+                    try writer.print("<pre><code class=\"language-math\">{f}</code></pre>\n", .{fmtHtml(content)});
+                },
                 .blockquote => {
                     try writer.writeAll("<blockquote>\n");
                     for (doc.extraChildren(data.container.children)) |child| {
@@ -203,6 +207,10 @@ pub fn Renderer(comptime Context: type) type {
                     const content = doc.string(data.text.content);
                     try writer.print("<code>{f}</code>", .{fmtHtml(content)});
                 },
+                .math_inline => {
+                    const content = doc.string(data.text.content);
+                    try writer.print("${f}$", .{fmtHtml(content)});
+                },
                 .text => {
                     const content = doc.string(data.text.content);
                     try writer.print("{f}", .{fmtHtml(content)});
@@ -241,6 +249,7 @@ pub fn renderInlineNodeText(
         .table_cell,
         .heading,
         .code_block,
+        .math_block,
         .blockquote,
         .paragraph,
         .thematic_break,
@@ -263,7 +272,7 @@ pub fn renderInlineNodeText(
                 try renderInlineNodeText(doc, child, writer);
             }
         },
-        .code_span, .text, .html_inline, .footnote_reference => {
+        .code_span, .math_inline, .text, .html_inline, .footnote_reference => {
             const content = doc.string(data.text.content);
             try writer.print("{f}", .{fmtHtml(content)});
         },

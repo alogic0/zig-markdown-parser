@@ -1361,6 +1361,12 @@ fn closeLastBlock(p: *Parser) !void {
         },
         .code_block => code_block: {
             const content = try p.addString(p.scratch_string.items[b.string_start..]);
+            if (isMathFenceTag(p.string(b.data.code_block.tag))) {
+                break :code_block try p.addNode(.{
+                    .tag = .math_block,
+                    .data = .{ .text = .{ .content = content } },
+                }, b.source_span);
+            }
             break :code_block try p.addNode(.{
                 .tag = .code_block,
                 .data = .{ .code_block = .{
@@ -1418,6 +1424,12 @@ fn closeLastBlock(p: *Parser) !void {
     p.scratch_source_spans.items.len = b.string_start;
     p.scratch_extra.items.len = b.extra_start;
     try p.addScratchExtraNode(node);
+}
+
+fn isMathFenceTag(tag: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(tag, "math") or
+        std.ascii.eqlIgnoreCase(tag, "tex") or
+        std.ascii.eqlIgnoreCase(tag, "latex");
 }
 
 const InlineParser = struct {
@@ -1505,6 +1517,7 @@ const InlineParser = struct {
                 '*', '_' => try ip.parseEmphasis(),
                 '~' => try ip.parseStrikethrough(),
                 '`' => try ip.parseCodeSpan(),
+                '$' => try ip.parseMath(),
                 'h' => if (ip.pos == 0 or isPreTextAutolink(ip.content[ip.pos - 1])) {
                     try ip.parseTextAutolink();
                 },
@@ -2061,6 +2074,43 @@ const InlineParser = struct {
         // Ensure ip.pos is pointing at the last character of the
         // closer, not after it.
         ip.pos -= 1;
+    }
+
+    /// Parses a single-dollar inline math span. Double-dollar runs remain text
+    /// so block math can use an independent block-level contract.
+    fn parseMath(ip: *InlineParser) !void {
+        const start = ip.pos;
+        if (start + 1 >= ip.content.len or ip.content[start + 1] == '$') return;
+
+        var end = start + 1;
+        while (end < ip.content.len) {
+            switch (ip.content[end]) {
+                '\\' => {
+                    end += 1;
+                    if (end < ip.content.len) end += 1;
+                    continue;
+                },
+                '\n' => return,
+                '$' => {
+                    if (end == start + 1 or
+                        (end + 1 < ip.content.len and ip.content[end + 1] == '$')) return;
+                    const node = try ip.parent.addNode(.{
+                        .tag = .math_inline,
+                        .data = .{ .text = .{
+                            .content = try ip.parent.addString(ip.content[start + 1 .. end]),
+                        } },
+                    }, ip.sourceSpan(start, end + 1));
+                    try ip.completed_inlines.append(ip.parent.allocator, .{
+                        .node = node,
+                        .start = start,
+                        .len = end + 1 - start,
+                    });
+                    ip.pos = end;
+                    return;
+                },
+                else => end += 1,
+            }
+        }
     }
 
     /// Encodes children parsed in the content range `start..end`. The children

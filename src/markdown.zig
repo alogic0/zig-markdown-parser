@@ -44,6 +44,11 @@
 //!   included verbatim in the output document (minus leading indentation up to
 //!   the position of the opening fence).
 //!
+//! - **Math block** - a fenced code block tagged `math`, `tex`, or `latex` is
+//!   exposed as a `math_block` leaf whose text data preserves the formula.
+//!   The default renderer uses escaped code fallback; custom renderers may
+//!   typeset the formula.
+//!
 //! - **Blockquote** - a sequence of lines preceded by `>` characters.
 //!
 //! - **Paragraph** - ordinary text, parsed as inline content, ending with a
@@ -115,6 +120,11 @@
 //! - **Code span** - a run of `` ` `` characters, terminated by a matching run
 //!   or the end of inline content. The content of a code span is not parsed
 //!   further.
+//!
+//! - **Inline math** - a nonempty, single-line expression delimited by single
+//!   `$` characters. Escaped dollars do not close the expression. Double-dollar
+//!   runs remain text for an independent future display-math block contract.
+//!   The default renderer preserves escaped `$...$` source.
 //!
 //! - **Text** - normal text is interpreted as-is, except that `\` may be used
 //!   to escape any punctuation character, preventing it from being interpreted
@@ -759,6 +769,46 @@ test "code blocks" {
         \\</code></pre>
         \\
     );
+}
+
+test "math nodes preserve formula source for custom renderers" {
+    try testRender(
+        \\Inline $x_1+\alpha$ and `not $math$` and \$5.
+        \\
+        \\```math
+        \\\frac{x}{2}
+        \\```
+        \\
+    ,
+        \\<p>Inline $x_1+\alpha$ and <code>not $math$</code> and $5.</p>
+        \\<pre><code class="language-math">\frac{x}{2}
+        \\</code></pre>
+        \\
+    );
+}
+
+test "unclosed and double-dollar inline runs remain text" {
+    try testRender(
+        "$unclosed and $$display$$ and $x\nnext$",
+        "<p>$unclosed and $$display$$ and $x\nnext$</p>\n",
+    );
+}
+
+test "math nodes are exposed through read-only traversal" {
+    var parser = try Parser.init(testing.allocator);
+    defer parser.deinit();
+    try parser.feed("Inline $x^2$.\n\n```tex\n\\frac{x}{2}\n```\n");
+    var doc = try parser.endInput();
+    defer doc.deinit(testing.allocator);
+
+    const root_children = doc.children(.root);
+    try testing.expectEqual(@as(usize, 2), root_children.len);
+    const paragraph_children = doc.children(root_children[0]);
+    try testing.expectEqual(Document.Node.Tag.math_inline, doc.nodeAt(@backingInt(paragraph_children[1])).?.tag);
+    try testing.expectEqualStrings("x^2", doc.string(doc.nodeAt(@backingInt(paragraph_children[1])).?.data.text.content));
+    const block = doc.nodeAt(@backingInt(root_children[1])).?;
+    try testing.expectEqual(Document.Node.Tag.math_block, block.tag);
+    try testing.expectEqualStrings("\\frac{x}{2}\n", doc.string(block.data.text.content));
 }
 
 test "blockquotes" {
