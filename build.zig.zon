@@ -2,7 +2,7 @@
     .name = .zig_markdown_parser,
     .version = "0.2.0",
     .fingerprint = 0x23fa22aef8fb391e,
-    .minimum_zig_version = "0.17.0-dev.1756+613c03321",
+    .minimum_zig_version = "0.17.0",
     .dependencies = .{},
     .paths = .{
         "AGENTS.md",
