@@ -374,9 +374,36 @@ pub fn feedLine(p: *Parser, line: []const u8, line_start: u32, line_ending_len: 
 
 /// Feeds a complete source buffer while preserving LF/CRLF byte widths.
 pub fn feed(p: *Parser, source: []const u8) Allocator.Error!void {
-    try p.scanReferenceDefinitions(source);
+    return p.feedWithOptions(source, .{});
+}
+
+pub const FeedOptions = struct {
+    frontmatter: bool = false,
+};
+
+/// Recognizes optional syntax that requires a complete document. The
+/// frontmatter node owns its text and every node's range refers to `source`.
+pub fn feedWithOptions(p: *Parser, source: []const u8, options: FeedOptions) Allocator.Error!void {
     var line_start: usize = 0;
-    var pos: usize = 0;
+    if (options.frontmatter) {
+        if (leadingFrontmatter(source)) |header| {
+            const node = try p.addNode(.{ .tag = .frontmatter, .data = .{ .frontmatter = .{
+                .format = header.format,
+                .content = try p.addString(header.content),
+            } } }, .{ .start = 0, .end = @intCast(header.close_end) });
+            try p.addScratchExtraNode(node);
+            while (line_start < header.body_start) {
+                try p.line_starts.append(p.allocator, @intCast(line_start));
+                const nl = mem.indexOfScalarPos(u8, source, line_start, '\n') orelse {
+                    p.source_len = @intCast(source.len);
+                    return;
+                };
+                line_start = nl + 1;
+            }
+        }
+    }
+    try p.scanReferenceDefinitions(source[line_start..]);
+    var pos = line_start;
     while (pos < source.len) : (pos += 1) {
         if (source[pos] != '\n') continue;
         const has_cr = pos > line_start and source[pos - 1] == '\r';
@@ -389,6 +416,56 @@ pub fn feed(p: *Parser, source: []const u8) Allocator.Error!void {
         line_start = pos + 1;
     }
     try p.feedLine(source[line_start..], @intCast(line_start), 0);
+}
+
+const Frontmatter = struct {
+    format: Node.FrontmatterFormat,
+    content: []const u8,
+    close_end: usize,
+    body_start: usize,
+};
+
+fn leadingFrontmatter(source: []const u8) ?Frontmatter {
+    if (source.len < 4) return null;
+    const delimiter = source[0..3];
+    const format: Node.FrontmatterFormat = if (mem.eql(u8, delimiter, "---")) .yaml else if (mem.eql(u8, delimiter, "+++")) .toml else return null;
+    const content_start: usize = if (source[3] == '\n') 4 else if (mem.startsWith(u8, source[3..], "\r\n")) 5 else return null;
+
+    var start = content_start;
+    var saw_key = false;
+    while (start < source.len) {
+        const nl = mem.indexOfScalarPos(u8, source, start, '\n');
+        const end = nl orelse source.len;
+        const has_cr = nl != null and end > start and source[end - 1] == '\r';
+        const line = source[start .. end - @intFromBool(has_cr)];
+        if (mem.eql(u8, line, delimiter)) {
+            const content = source[content_start..start];
+            if (!saw_key or mem.indexOfScalar(u8, content, 0) != null or !std.unicode.utf8ValidateSlice(content)) return null;
+            return .{
+                .format = format,
+                .content = content,
+                .close_end = start + line.len,
+                .body_start = end + @intFromBool(nl != null),
+            };
+        }
+        saw_key = saw_key or frontmatterKey(format, line);
+        start = end + @intFromBool(nl != null);
+    }
+    return null;
+}
+
+fn frontmatterKey(format: Node.FrontmatterFormat, raw: []const u8) bool {
+    const line = mem.trim(u8, raw, " \t");
+    const separator = mem.indexOfScalar(u8, line, if (format == .yaml) ':' else '=') orelse return false;
+    if (format == .yaml and separator + 1 < line.len and
+        line[separator + 1] != ' ' and line[separator + 1] != '\t') return false;
+    const key = mem.trimEnd(u8, line[0..separator], " \t");
+    if (key.len == 0) return false;
+    if (key.len >= 2 and (key[0] == '\'' or key[0] == '"') and key[key.len - 1] == key[0]) return true;
+    for (key) |c| {
+        if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-' and c != '.') return false;
+    }
+    return true;
 }
 
 /// Completes processing of the input and returns the parsed document.

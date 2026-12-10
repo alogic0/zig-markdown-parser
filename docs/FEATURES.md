@@ -12,6 +12,7 @@ CommonMark or GFM conformance.
 | ATX headings | Levels 1 through 6 using `#` markers followed by a space. |
 | Setext headings | One-line level-1 (`=`) and level-2 (`-`) headings. |
 | Block quotes | Nested `>` containers and lazy paragraph continuation. |
+| Frontmatter (opt-in) | A leading YAML or TOML header becomes one leaf containing its original metadata text. |
 | Lists | Unordered `-`, `*`, and `+` markers; ordered `.` and `)` markers; nesting; tight/loose rendering; arbitrary ordered-list start values. |
 | Task lists | `[ ]`, `[x]`, and `[X]` at the beginning of list items. |
 | Fenced code | Backtick and tilde fences, info strings, indentation removal, and closing fences at least as long as the opener. |
@@ -20,6 +21,24 @@ CommonMark or GFM conformance.
 | Tables | A delimiter row is required; outer pipes are optional; escaped pipes, pipes in code spans, header rows, uneven rows, and left/center/right alignment are supported. |
 | Footnotes | Labeled references and definitions, indented continuation blocks, repeated-reference numbering, IDs, and backlinks. |
 | Raw HTML blocks | Parsed and retained for source fidelity; consumers decide whether to allow or reject them. |
+
+### Frontmatter recognition
+
+Use `Parser.feedWithOptions(source, .{ .frontmatter = true })` with the complete
+source. The opening line must consist of exactly `---` (YAML) or `+++` (TOML)
+at byte zero, followed by LF or CRLF. The first matching delimiter line closes
+the header. At least one line between the delimiters must contain a recognizable
+key followed by a colon in YAML or an equals sign in TOML. A YAML colon must be
+followed by whitespace or the end of the line. Bare keys may contain ASCII
+letters, digits, dots, underscores, and hyphens. Single- or double-quoted keys
+also qualify. The metadata must be UTF-8 text without NUL bytes.
+
+The parser preserves the whole metadata body, including comments, nested values,
+and original line endings. Applications can interpret its values as needed. A
+missing delimiter or key leaves the input available to the ordinary Markdown
+parser. The node's source span includes both delimiters and ends before the
+closing line ending. Links and footnotes in the body see only definitions from
+the Markdown portion of the document.
 
 ## Inline syntax
 

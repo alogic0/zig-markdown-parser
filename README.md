@@ -27,6 +27,12 @@ views and child slices borrow from the document. It owns no application
 semantics: SuperMD directives, page metadata, layouts, assets, and
 syntax-highlighting classifications belong to consumers.
 
+To recognize a leading YAML or TOML metadata block, pass the complete document
+to `parser.feedWithOptions(source, .{ .frontmatter = true })`. A `frontmatter`
+leaf exposes the format and the original metadata text through
+`document.string(view.data.frontmatter.content)`. The default renderer escapes
+the text inside a preformatted block.
+
 Inline single-dollar expressions are exposed as source-preserving
 `math_inline` leaves. Fences tagged `math`, `tex`, or `latex` are exposed as
 `math_block` leaves. The default renderer preserves safe escaped source;

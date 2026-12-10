@@ -91,6 +91,8 @@ pub const Node = struct {
         html_inline,
         /// Data is `text`.
         footnote_reference,
+        /// Leading metadata block. Data is `frontmatter`.
+        frontmatter,
     };
 
     pub const Data = union {
@@ -134,6 +136,10 @@ pub const Node = struct {
             label: StringIndex,
             children: ExtraIndex,
         },
+        frontmatter: struct {
+            format: FrontmatterFormat,
+            content: StringIndex,
+        },
 
         comptime {
             // In Debug and ReleaseSafe builds, there may be hidden extra fields
@@ -174,6 +180,8 @@ pub const Node = struct {
         unchecked,
         checked,
     };
+
+    pub const FrontmatterFormat = enum { yaml, toml };
 
     /// Trailing: `len` times `Node.Index`
     pub const Children = struct {

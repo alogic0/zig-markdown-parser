@@ -1300,3 +1300,73 @@ fn testRender(input: []const u8, expected: []const u8) !void {
 
     try testing.expectEqualStrings(expected, actual.written());
 }
+
+test "frontmatter preserves source bytes and isolates metadata from reference lookup" {
+    for ([_][]const u8{ "\n", "\r\n" }) |newline| {
+        for ([_]Document.Node.FrontmatterFormat{ .yaml, .toml }) |format| {
+            const delimiter = if (format == .yaml) "---" else "+++";
+            const property = if (format == .yaml) "title: <Δ>" else "title = \"<Δ>\"";
+            const source = try std.mem.join(testing.allocator, newline, &.{
+                delimiter, property,           "[hidden]: /metadata", delimiter,        "# Body",
+                "",        "[hidden] [shown]", "",                    "[shown]: /body",
+            });
+            defer testing.allocator.free(source);
+            var parser = try Parser.init(testing.allocator);
+            defer parser.deinit();
+            try parser.feedWithOptions(source, .{ .frontmatter = true });
+            var doc = try parser.endInput();
+            defer doc.deinit(testing.allocator);
+
+            const children = doc.children(.root);
+            const header = doc.nodeAt(@backingInt(children[0])).?;
+            const heading = doc.nodeAt(@backingInt(children[1])).?;
+            try testing.expectEqual(.frontmatter, header.tag);
+            try testing.expectEqual(format, header.data.frontmatter.format);
+            const close = std.mem.lastIndexOf(u8, source, delimiter).?;
+            try testing.expectEqualSlices(u8, source[3 + newline.len .. close], doc.string(header.data.frontmatter.content));
+            try testing.expectEqual(@as(u32, 0), header.span.start);
+            try testing.expectEqual(close + delimiter.len, header.span.end);
+            try testing.expectEqual(.heading, heading.tag);
+            try testing.expectEqualStrings("# Body", source[heading.span.start..heading.span.end]);
+            try testing.expectEqual(@as(u32, 5), doc.range(heading.index).start.row);
+            try testing.expectEqual(@as(u32, 1), doc.range(heading.index).start.col);
+            var rendered: std.Io.Writer.Allocating = .init(testing.allocator);
+            defer rendered.deinit();
+            try doc.render(&rendered.writer);
+            const html = rendered.written();
+            try testing.expect(std.mem.indexOf(u8, html, "&lt;Δ&gt;") != null);
+            try testing.expect(std.mem.indexOf(u8, html, "href=\"/metadata\"") == null);
+            try testing.expect(std.mem.indexOf(u8, html, "href=\"/body\"") != null);
+        }
+    }
+}
+
+test "frontmatter requires an opening line, matching closer, and recognizable key" {
+    for ([_][]const u8{
+        "---\nPlain text\n---",
+        "---\nhttps://example.com\n---",
+        "Heading\n---\n",
+        "\n---\ntitle: Example\n---",
+        "---\ntitle: Example\n+++",
+        "+++\ntitle = 'Example'",
+        "~~~\n---\ntitle: Example\n---\n~~~",
+        "---\ntitle: bad\x00title\n---",
+    }) |source| {
+        var parser = try Parser.init(testing.allocator);
+        defer parser.deinit();
+        try parser.feedWithOptions(source, .{ .frontmatter = true });
+        var doc = try parser.endInput();
+        defer doc.deinit(testing.allocator);
+        for (doc.nodes.items(.tag)) |tag| try testing.expect(tag != .frontmatter);
+    }
+    const source = "---\ntitle: metadata\n---";
+    try testRender(source, "<hr />\n<h2>title: metadata</h2>\n");
+    var parser = try Parser.init(testing.allocator);
+    defer parser.deinit();
+    try parser.feedWithOptions(source, .{ .frontmatter = true });
+    var doc = try parser.endInput();
+    defer doc.deinit(testing.allocator);
+    const header = doc.children(.root)[0];
+    try testing.expectEqual(source.len, doc.span(header).end);
+    try testing.expectEqual(@as(u32, 3), doc.range(header).end.row);
+}

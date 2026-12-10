@@ -133,6 +133,9 @@ pub fn Renderer(comptime Context: type) type {
                     const content = doc.string(data.code_block.content);
                     try writer.print("<pre><code>{f}</code></pre>\n", .{fmtHtml(content)});
                 },
+                .frontmatter => {
+                    try writer.print("<pre>{f}</pre>\n", .{fmtHtml(doc.string(data.frontmatter.content))});
+                },
                 .math_block => {
                     const content = doc.string(data.text.content);
                     try writer.print("<pre><code class=\"language-math\">{f}</code></pre>\n", .{fmtHtml(content)});
@@ -250,6 +253,7 @@ pub fn renderInlineNodeText(
         .heading,
         .code_block,
         .math_block,
+        .frontmatter,
         .blockquote,
         .paragraph,
         .thematic_break,

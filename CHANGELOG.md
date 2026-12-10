@@ -5,6 +5,11 @@ All notable changes to Zig Markdown Parser are documented here. Releases use
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in frontmatter recognition for YAML and TOML. The metadata leaf preserves
+  the original text, and following Markdown retains its absolute source ranges.
+
 ## [0.2.0] - 2026-08-30
 
 ### Added
