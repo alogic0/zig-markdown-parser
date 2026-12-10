@@ -32,7 +32,8 @@ pub fn Renderer(comptime Context: type) type {
             writer: *Writer,
         ) Writer.Error!void {
             const data = doc.nodes.items(.data)[@backingInt(node)];
-            switch (doc.nodes.items(.tag)[@backingInt(node)]) {
+            const tag = doc.nodes.items(.tag)[@backingInt(node)];
+            switch (tag) {
                 .root => {
                     for (doc.extraChildren(data.container.children)) |child| {
                         if (doc.nodes.items(.tag)[@backingInt(child)] == .footnote_definition) continue;
@@ -140,9 +141,12 @@ pub fn Renderer(comptime Context: type) type {
                     const content = doc.string(data.text.content);
                     try writer.print("<pre><code class=\"language-math\">{f}</code></pre>\n", .{fmtHtml(content)});
                 },
-                .blockquote => {
+                .blockquote, .alert => {
                     try writer.writeAll("<blockquote>\n");
-                    for (doc.extraChildren(data.container.children)) |child| {
+                    if (tag == .alert) {
+                        try writer.print("<p><strong>{s}</strong></p>\n", .{data.alert.kind.label()});
+                    }
+                    for (doc.children(node)) |child| {
                         try r.renderFn(r, doc, child, writer);
                     }
                     try writer.writeAll("</blockquote>\n");
@@ -254,6 +258,7 @@ pub fn renderInlineNodeText(
         .code_block,
         .math_block,
         .frontmatter,
+        .alert,
         .blockquote,
         .paragraph,
         .thematic_break,

@@ -1370,3 +1370,67 @@ test "frontmatter requires an opening line, matching closer, and recognizable ke
     try testing.expectEqual(source.len, doc.span(header).end);
     try testing.expectEqual(@as(u32, 3), doc.range(header).end.row);
 }
+
+test "alerts consume the opening marker and retain ordinary block children and byte ranges" {
+    for ([_][]const u8{ "NOTE", "Tip", "important", "WARNING", "caution" }, std.enums.values(Document.Node.AlertKind)) |name, kind| {
+        const source = try std.fmt.allocPrint(
+            testing.allocator,
+            ">[!{s}]\r\n> First **paragraph**.\r\n>\r\n> - Item\r\n>\r\n> > Nested quote\r\n\r\n# Next",
+            .{name},
+        );
+        defer testing.allocator.free(source);
+        var parser = try Parser.init(testing.allocator);
+        defer parser.deinit();
+        try parser.feedWithOptions(source, .{ .alerts = true });
+        var doc = try parser.endInput();
+        defer doc.deinit(testing.allocator);
+        const roots = doc.children(.root);
+        try testing.expectEqual(@as(usize, 2), roots.len);
+        const alert = doc.nodeAt(@backingInt(roots[0])).?;
+        try testing.expectEqual(.alert, alert.tag);
+        try testing.expectEqual(kind, alert.data.alert.kind);
+        try testing.expectEqual(@as(u32, 0), alert.span.start);
+        const body = doc.children(alert.index);
+        try testing.expectEqual(@as(usize, 3), body.len);
+        const paragraph = doc.nodeAt(@backingInt(body[0])).?;
+        try testing.expectEqual(.paragraph, paragraph.tag);
+        try testing.expectEqualStrings("First **paragraph**.", source[paragraph.span.start..paragraph.span.end]);
+        try testing.expectEqual(.list, doc.nodeAt(@backingInt(body[1])).?.tag);
+        try testing.expectEqual(.blockquote, doc.nodeAt(@backingInt(body[2])).?.tag);
+        try testing.expectEqual(@as(u32, 8), doc.range(roots[1]).start.row);
+        var rendered: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer rendered.deinit();
+        try doc.render(&rendered.writer);
+        try testing.expect(std.mem.indexOf(u8, rendered.written(), kind.label()) != null);
+        try testing.expect(std.mem.indexOf(u8, rendered.written(), "First <strong>paragraph</strong>.") != null);
+        try testing.expect(std.mem.indexOf(u8, rendered.written(), "[!") == null);
+    }
+}
+
+test "alert markers must be on the opening line of a top-level blockquote" {
+    for ([_][]const u8{
+        "> [!EXAMPLE]\n> ordinary",
+        "> [!NOTE] inline text",
+        "> Introduction\n> [!NOTE]\n> ordinary",
+        ">\n> [!TIP]\n> ordinary",
+        "> > [!NOTE]\n> > nested",
+        "- > [!NOTE]\n  > inside a list",
+        "> \\[!TIP]\n> escaped",
+        "~~~\n> [!NOTE]\n~~~",
+        "> [!",
+        ">     [!NOTE]",
+        ">\t[!NOTE]",
+        "> \t[!NOTE]",
+        "    > [!NOTE]",
+        "\t> [!TIP]",
+        "[!NOTE]\nbody",
+    }) |source| {
+        var parser = try Parser.init(testing.allocator);
+        defer parser.deinit();
+        try parser.feedWithOptions(source, .{ .alerts = true });
+        var doc = try parser.endInput();
+        defer doc.deinit(testing.allocator);
+        for (doc.nodes.items(.tag)) |tag| try testing.expect(tag != .alert);
+    }
+    try testRender("> [!NOTE]\n> Original", "<blockquote>\n<p>[!NOTE]\nOriginal</p>\n</blockquote>\n");
+}

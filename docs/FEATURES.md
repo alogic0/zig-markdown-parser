@@ -12,6 +12,7 @@ CommonMark or GFM conformance.
 | ATX headings | Levels 1 through 6 using `#` markers followed by a space. |
 | Setext headings | One-line level-1 (`=`) and level-2 (`-`) headings. |
 | Block quotes | Nested `>` containers and lazy paragraph continuation. |
+| GitHub alerts (opt-in) | A marker on a top-level quote's opening line selects the alert kind. Body paragraphs, lists, and other blocks retain their normal structure. |
 | Frontmatter (opt-in) | A leading YAML or TOML header becomes one leaf containing its original metadata text. |
 | Lists | Unordered `-`, `*`, and `+` markers; ordered `.` and `)` markers; nesting; tight/loose rendering; arbitrary ordered-list start values. |
 | Task lists | `[ ]`, `[x]`, and `[X]` at the beginning of list items. |
@@ -39,6 +40,21 @@ missing delimiter or key leaves the input available to the ordinary Markdown
 parser. The node's source span includes both delimiters and ends before the
 closing line ending. Links and footnotes in the body see only definitions from
 the Markdown portion of the document.
+
+### GitHub alerts
+
+Pass `.{ .alerts = true }` to `Parser.feedWithOptions`. The five marker names
+are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`. A marker such as
+`[!NOTE]` must occupy the opening line of a top-level blockquote. The parser
+accepts mixed case and exposes a canonical `Document.Node.AlertKind` through
+`view.data.alert.kind`. Its `label()` method returns the visible label.
+[GitHub alert syntax](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts)
+
+Up to three spaces may precede the quote marker. Inside the quote, the optional
+quote-prefix space and up to three more spaces may precede the alert marker.
+Tabbed indentation, an unknown kind, or extra text on the marker line gives an
+ordinary quote. Markers in nested quotes, lists and code follow the usual rules
+for those blocks. Trailing spaces or tabs on a marker line are allowed.
 
 ## Inline syntax
 

@@ -33,6 +33,10 @@ leaf exposes the format and the original metadata text through
 `document.string(view.data.frontmatter.content)`. The default renderer escapes
 the text inside a preformatted block.
 
+The same options accept `.alerts = true` for GitHub-style alert blockquotes.
+Use `view.data.alert.kind.label()` for the label and `document.children(node)`
+to traverse the body. Both options can be enabled together.
+
 Inline single-dollar expressions are exposed as source-preserving
 `math_inline` leaves. Fences tagged `math`, `tex`, or `latex` are exposed as
 `math_block` leaves. The default renderer preserves safe escaped source;

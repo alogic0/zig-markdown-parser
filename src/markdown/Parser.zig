@@ -47,6 +47,7 @@ current_line: []const u8 = "",
 current_line_start: u32 = 0,
 current_line_end: u32 = 0,
 current_line_ending_len: u2 = 0,
+alerts: bool = false,
 allocator: Allocator,
 
 const Parser = @This();
@@ -82,7 +83,7 @@ const Block = struct {
         heading,
         /// Data is `code_block`.
         code_block,
-        /// Data is `none`.
+        /// Data is `alert_kind`.
         blockquote,
         /// Data is `none`.
         paragraph,
@@ -96,6 +97,7 @@ const Block = struct {
 
     const Data = union {
         none: void,
+        alert_kind: ?Node.AlertKind,
         list: struct {
             marker: ListMarker,
             /// Between 0 and 999,999,999, inclusive.
@@ -314,6 +316,12 @@ pub fn feedLine(p: *Parser, line: []const u8, line_start: u32, line_ending_len: 
         try p.appendBlockStart(block_start);
         // There may be more blocks to start within the same line.
         rest_line = block_start.rest;
+        if (p.alerts and block_start.tag == .blockquote and p.pending_blocks.items.len == 1) {
+            if (alertMarker(p.current_line)) |kind| {
+                p.pending_blocks.items[0].data.alert_kind = kind;
+                return;
+            }
+        }
         // Headings and raw HTML blocks do not contain nested blocks.
         if (block_start.tag == .heading or block_start.tag == .html_block) break;
         // An opening code fence does not contain any additional block or inline
@@ -379,11 +387,13 @@ pub fn feed(p: *Parser, source: []const u8) Allocator.Error!void {
 
 pub const FeedOptions = struct {
     frontmatter: bool = false,
+    alerts: bool = false,
 };
 
 /// Recognizes optional syntax that requires a complete document. The
 /// frontmatter node owns its text and every node's range refers to `source`.
 pub fn feedWithOptions(p: *Parser, source: []const u8, options: FeedOptions) Allocator.Error!void {
+    p.alerts = options.alerts;
     var line_start: usize = 0;
     if (options.frontmatter) {
         if (leadingFrontmatter(source)) |header| {
@@ -664,7 +674,7 @@ fn appendBlockStart(p: *Parser, block_start: BlockStart) !void {
             .fence_len = block_start.data.code_block.fence_len,
             .indent = block_start.data.code_block.indent,
         } } },
-        .blockquote => .{ .blockquote, .{ .none = {} } },
+        .blockquote => .{ .blockquote, .{ .alert_kind = null } },
         .paragraph => .{ .paragraph, .{ .none = {} } },
         .thematic_break => .{ .thematic_break, .{ .none = {} } },
         .html_block => .{ .html_block, .{ .none = {} } },
@@ -1312,6 +1322,23 @@ fn startBlockquote(unindented_line: []const u8) ?[]const u8 {
         null;
 }
 
+fn alertMarker(line: []const u8) ?Node.AlertKind {
+    const quote = mem.trimStart(u8, line, " ");
+    if (line.len - quote.len > 3 or !mem.startsWith(u8, quote, ">")) return null;
+    const rest = quote[1..];
+    const content = mem.trimStart(u8, rest, " ");
+    // The first space after '>' belongs to the quote prefix. Four more
+    // spaces would start an indented code block in the quote.
+    if (rest.len - content.len > 4) return null;
+    const marker = mem.trimEnd(u8, content, " \t");
+    if (!mem.startsWith(u8, marker, "[!") or marker[marker.len - 1] != ']') return null;
+    const name = marker[2 .. marker.len - 1];
+    inline for (std.enums.values(Node.AlertKind)) |kind| {
+        if (std.ascii.eqlIgnoreCase(name, @tagName(kind))) return kind;
+    }
+    return null;
+}
+
 fn isThematicBreak(line: []const u8) bool {
     var char: ?u8 = null;
     var count: usize = 0;
@@ -1455,6 +1482,10 @@ fn closeLastBlock(p: *Parser) !void {
         .blockquote => blockquote: {
             assert(b.string_start == p.scratch_string.items.len);
             const children = try p.addExtraChildren(@ptrCast(p.scratch_extra.items[b.extra_start..]));
+            if (b.data.alert_kind) |kind| break :blockquote try p.addNode(.{
+                .tag = .alert,
+                .data = .{ .alert = .{ .kind = kind, .children = children } },
+            }, b.source_span);
             break :blockquote try p.addNode(.{
                 .tag = .blockquote,
                 .data = .{ .container = .{

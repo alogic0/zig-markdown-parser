@@ -9,6 +9,8 @@ All notable changes to Zig Markdown Parser are documented here. Releases use
 
 - Opt-in frontmatter recognition for YAML and TOML. The metadata leaf preserves
   the original text, and following Markdown retains its absolute source ranges.
+- Opt-in recognition of GitHub alert blockquotes, with a canonical kind,
+  visible default label and Markdown block children.
 
 ## [0.2.0] - 2026-08-30
 

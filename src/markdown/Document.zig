@@ -93,6 +93,8 @@ pub const Node = struct {
         footnote_reference,
         /// Leading metadata block. Data is `frontmatter`.
         frontmatter,
+        /// Top-level quote with a recognized GitHub alert marker. Data is `alert`.
+        alert,
     };
 
     pub const Data = union {
@@ -140,6 +142,10 @@ pub const Node = struct {
             format: FrontmatterFormat,
             content: StringIndex,
         },
+        alert: struct {
+            kind: AlertKind,
+            children: ExtraIndex,
+        },
 
         comptime {
             // In Debug and ReleaseSafe builds, there may be hidden extra fields
@@ -182,6 +188,24 @@ pub const Node = struct {
     };
 
     pub const FrontmatterFormat = enum { yaml, toml };
+
+    pub const AlertKind = enum {
+        NOTE,
+        TIP,
+        IMPORTANT,
+        WARNING,
+        CAUTION,
+
+        pub fn label(kind: AlertKind) []const u8 {
+            return switch (kind) {
+                .NOTE => "Note",
+                .TIP => "Tip",
+                .IMPORTANT => "Important",
+                .WARNING => "Warning",
+                .CAUTION => "Caution",
+            };
+        }
+    };
 
     /// Trailing: `len` times `Node.Index`
     pub const Children = struct {
@@ -248,6 +272,7 @@ pub fn children(doc: Document, index: Node.Index) []const Node.Index {
         .heading => data.heading.children,
         .link, .image => data.link.children,
         .footnote_definition => data.footnote_definition.children,
+        .alert => data.alert.children,
         else => return &.{},
     };
     return doc.extraChildren(extra);
